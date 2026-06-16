@@ -867,7 +867,8 @@ void Scene::CreateMeshBuffers(nvrhi::ICommandList* commandList)
             commandList->beginTrackingBufferState(buffers->indexBuffer, nvrhi::ResourceStates::Common);
 
             commandList->writeBuffer(buffers->indexBuffer, buffers->indexData.data(), buffers->indexData.size() * sizeof(uint32_t));
-            std::vector<uint32_t>().swap(buffers->indexData);
+            // DeltaRad Stage 1 needs CPU geometry for patch extraction — keep indexData on CPU.
+            // std::vector<uint32_t>().swap(buffers->indexData);
 
             nvrhi::ResourceStates state = nvrhi::ResourceStates::IndexBuffer | nvrhi::ResourceStates::ShaderResource;
 
@@ -954,7 +955,8 @@ void Scene::CreateMeshBuffers(nvrhi::ICommandList* commandList)
             {
                 const auto& range = buffers->getVertexBufferRange(VertexAttribute::Position);
                 commandList->writeBuffer(buffers->vertexBuffer, buffers->positionData.data(), range.byteSize, range.byteOffset);
-                std::vector<float3>().swap(buffers->positionData);
+                // DeltaRad Stage 1 needs CPU geometry for patch extraction — keep positionData on CPU.
+                // std::vector<float3>().swap(buffers->positionData);
             }
 
             if (!buffers->normalData.empty())
@@ -975,7 +977,8 @@ void Scene::CreateMeshBuffers(nvrhi::ICommandList* commandList)
             {
                 const auto& range = buffers->getVertexBufferRange(VertexAttribute::TexCoord1);
                 commandList->writeBuffer(buffers->vertexBuffer, buffers->texcoord1Data.data(), range.byteSize, range.byteOffset);
-                std::vector<float2>().swap(buffers->texcoord1Data);
+                // DeltaRad Stage 1 needs CPU texcoords to compute per-surfel UV for albedo sampling.
+                // std::vector<float2>().swap(buffers->texcoord1Data);
             }
 
             if (!buffers->texcoord2Data.empty())
