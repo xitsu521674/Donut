@@ -985,7 +985,9 @@ void Scene::CreateMeshBuffers(nvrhi::ICommandList* commandList)
             {
                 const auto& range = buffers->getVertexBufferRange(VertexAttribute::TexCoord2);
                 commandList->writeBuffer(buffers->vertexBuffer, buffers->texcoord2Data.data(), range.byteSize, range.byteOffset);
-                std::vector<float2>().swap(buffers->texcoord2Data);
+                // DeltaRad Stage 1 reads TEXCOORD_1 (lightmap UV) on the CPU for texel
+                // discretization, so keep texcoord2Data (matches texcoord1Data above).
+                // std::vector<float2>().swap(buffers->texcoord2Data);
             }
 
             if (!buffers->weightData.empty())

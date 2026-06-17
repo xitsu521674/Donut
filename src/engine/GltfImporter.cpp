@@ -1034,6 +1034,7 @@ bool GltfImporter::Load(
     size_t totalVertices = 0;
     size_t morphTargetTotalVertices = 0;
     bool hasJoints = false;
+    bool hasTexcoord2 = false; // gltf TEXCOORD_1 present -> load as the lightmap UV (DeltaRad)
 
     for (size_t mesh_idx = 0; mesh_idx < objects->meshes_count; mesh_idx++)
     {
@@ -1057,18 +1058,15 @@ bool GltfImporter::Load(
                 totalIndices += prim.attributes->data->count;
             totalVertices += prim.attributes->data->count;
 
-            if (!hasJoints)
+            // Detect joints/weights (skinning) and a 2nd UV set (TEXCOORD_1), which is used
+            // as the non-destructive lightmap UV for DeltaRad texel discretization.
+            for (size_t attr_idx = 0; attr_idx < prim.attributes_count; attr_idx++)
             {
-                // Detect if the primitive has joints or weights attributes.
-                for (size_t attr_idx = 0; attr_idx < prim.attributes_count; attr_idx++)
-                {
-                    const cgltf_attribute& attr = prim.attributes[attr_idx];
-                    if (attr.type == cgltf_attribute_type_joints || attr.type == cgltf_attribute_type_weights)
-                    {
-                        hasJoints = true;
-                        break;
-                    }
-                }
+                const cgltf_attribute& attr = prim.attributes[attr_idx];
+                if (attr.type == cgltf_attribute_type_joints || attr.type == cgltf_attribute_type_weights)
+                    hasJoints = true;
+                else if (attr.type == cgltf_attribute_type_texcoord && attr.index == 1)
+                    hasTexcoord2 = true;
             }
         }
     }
@@ -1080,6 +1078,8 @@ bool GltfImporter::Load(
     buffers->normalData.resize(totalVertices);
     buffers->tangentData.resize(totalVertices);
     buffers->texcoord1Data.resize(totalVertices);
+    if (hasTexcoord2)
+        buffers->texcoord2Data.resize(totalVertices); // lightmap UV (TEXCOORD_1)
     buffers->radiusData.resize(totalVertices);
     if (hasJoints)
     {
@@ -1146,6 +1146,7 @@ bool GltfImporter::Load(
             const cgltf_accessor* normals = nullptr;
             const cgltf_accessor* tangents = nullptr;
             const cgltf_accessor* texcoords = nullptr;
+            const cgltf_accessor* texcoords2 = nullptr; // TEXCOORD_1 (lightmap UV)
             const cgltf_accessor* joint_weights = nullptr;
             const cgltf_accessor* joint_indices = nullptr;
             const cgltf_accessor* radius = nullptr;
@@ -1176,6 +1177,8 @@ bool GltfImporter::Load(
                     assert(attr.data->component_type == cgltf_component_type_r_32f);
                     if (attr.index == 0)
                         texcoords = attr.data;
+                    else if (attr.index == 1)
+                        texcoords2 = attr.data;
                     break;
                 case cgltf_attribute_type_joints:
                     assert(attr.data->type == cgltf_type_vec4);
@@ -1355,6 +1358,29 @@ bool GltfImporter::Load(
                 {
                     *texcoordDst = float2(0.f);
                     ++texcoordDst;
+                }
+            }
+
+            // Second UV set (TEXCOORD_1) -> texcoord2Data, the non-destructive lightmap UV.
+            // Only populated when some mesh in the scene declares TEXCOORD_1 (hasTexcoord2);
+            // prims lacking it get zeros to keep the per-vertex offsets aligned.
+            if (hasTexcoord2)
+            {
+                float2* tc2Dst = buffers->texcoord2Data.data() + totalVertices;
+                if (texcoords2)
+                {
+                    assert(texcoords2->count == positions->count);
+                    auto [tc2Src, tc2Stride] = cgltf_buffer_iterator(texcoords2, sizeof(float) * 2);
+                    for (size_t v_idx = 0; v_idx < texcoords2->count; v_idx++)
+                    {
+                        *tc2Dst = (const float*)tc2Src;
+                        tc2Src += tc2Stride;
+                        ++tc2Dst;
+                    }
+                }
+                else
+                {
+                    for (size_t v_idx = 0; v_idx < positions->count; v_idx++) { *tc2Dst = float2(0.f); ++tc2Dst; }
                 }
             }
 

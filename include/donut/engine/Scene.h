@@ -133,6 +133,13 @@ namespace donut::engine
         // A combination of RefreshSceneGraph and RefreshBuffers
         void Refresh(nvrhi::ICommandList* commandList, uint32_t frameIndex);
 
+        // Change flags snapshotted by RefreshSceneGraph() *before* it clears the scene-graph
+        // dirty state. Valid from one RefreshSceneGraph() call until the next. Use these to
+        // decide per-frame AS work: structure changed -> rebuild BLAS+TLAS; transforms changed
+        // -> refit TLAS; neither -> static, skip.
+        [[nodiscard]] bool GetSceneStructureChanged() const { return m_SceneStructureChanged; }
+        [[nodiscard]] bool GetSceneTransformsChanged() const { return m_SceneTransformsChanged; }
+
         bool Load(const std::filesystem::path& jsonFileName);
 
         virtual bool LoadWithExecutor(const std::filesystem::path& sceneFileName, tf::Executor* executor);
